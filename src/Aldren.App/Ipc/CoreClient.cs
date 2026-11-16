@@ -37,6 +37,7 @@ public sealed class CoreClient(AppCallbacks callbacks, CoreWatchdog watchdog, IL
             catch (Exception ex) when (ex is TimeoutException or IOException)
             {
                 await pipe.DisposeAsync();
+                watchdog.StartCoreIfAbsent();
                 await DelayAsync(retry, ct);
                 retry = TimeSpan.FromTicks(Math.Min(retry.Ticks * 2, MaxRetry.Ticks));
                 continue;

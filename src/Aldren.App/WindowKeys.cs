@@ -15,5 +15,7 @@ internal static class WindowKeys
             window.Close();
         };
         root.KeyboardAccelerators.Add(escape);
+        // Otherwise the root shows an "Esc" tooltip wherever the pointer rests on empty space.
+        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 }

@@ -34,6 +34,26 @@ public sealed class CoreWatchdog(CoreWatchdogPolicy policy, ILogger<CoreWatchdog
             return;
         }
 
+        Launch();
+    }
+
+    /// <summary>The App was started on its own (not by Core): start Core once so the App isn't left without it.</summary>
+    public void StartCoreIfAbsent()
+    {
+        if (_startedAbsent || QuitRequested || SessionEnding || SingleInstance.IsHeld(SingleInstance.CoreName))
+        {
+            return;
+        }
+
+        _startedAbsent = true;
+        log.LogWarning("Core isn't running; starting it");
+        Launch();
+    }
+
+    private bool _startedAbsent;
+
+    private void Launch()
+    {
         var path = Path.Combine(AppContext.BaseDirectory, "Aldren.Core.exe");
         try
         {

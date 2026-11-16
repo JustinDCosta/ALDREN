@@ -115,6 +115,26 @@ public sealed class RecognitionSlipTests
     public void Trailing_of_is_heard_as_off(string heard, string expected) => Assert.Equal(expected, FastPath.Normalize(heard));
 }
 
+public sealed class NameTests
+{
+    [Theory]
+    [InlineData("My name is Justin.", "my name is justin")]
+    [InlineData("Call me Jay", "my name is jay")]
+    [InlineData("remember that my name is Mary Ann", "my name is mary ann")]
+    public void A_name_said_in_passing_is_remembered(string text, string saved)
+    {
+        var command = Assert.IsType<FastToolCommand>(FastPath.Match(text));
+        Assert.Equal("remember", command.Tool);
+        Assert.Equal(saved, (string)command.Arguments["text"]!);
+    }
+
+    [Theory]
+    [InlineData("call me later")]
+    [InlineData("call me a taxi")]
+    public void Other_call_me_phrases_are_not_names(string text) =>
+        Assert.NotEqual("remember", (FastPath.Match(text) as FastToolCommand)?.Tool);
+}
+
 public sealed class WebSiteTests
 {
     [Theory]

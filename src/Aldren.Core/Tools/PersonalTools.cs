@@ -26,6 +26,9 @@ public sealed partial class RememberTool(MemoryStore memory) : Tool<TextArgs, Sp
     [GeneratedRegex(@"^(my name is|call me|i am|i'm|i live|i work|i study|my birthday|my (?:wife|husband|partner|girlfriend|boyfriend|mum|mom|dad|brother|sister))\b", RegexOptions.IgnoreCase)]
     private static partial Regex ProfileFact();
 
+    [GeneratedRegex(@"^(?:my name is|call me) (?<name>[\p{L}' -]{1,60})$", RegexOptions.IgnoreCase)]
+    private static partial Regex NameFact();
+
     public override IEnumerable<string> Validate(TextArgs args)
     {
         if (string.IsNullOrWhiteSpace(args.Text) || args.Text.Length > 500)
@@ -37,6 +40,19 @@ public sealed partial class RememberTool(MemoryStore memory) : Tool<TextArgs, Sp
     protected override async Task<SpokenResult> ExecuteAsync(TextArgs args, CancellationToken ct)
     {
         var text = args.Text.Trim().TrimEnd('.');
+        if (NameFact().Match(text) is { Success: true } named)
+        {
+            // One name at a time: a new one replaces the old.
+            foreach (var old in (await memory.ProfileAsync(ct)).Where(m => NameFact().IsMatch(m.Text)))
+            {
+                await memory.DeleteAsync(old.Id, ct);
+            }
+
+            var name = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(named.Groups["name"].Value.Trim());
+            await memory.AddAsync($"My name is {name}", MemoryStore.Profile, ct);
+            return new SpokenResult($"Nice to meet you, {name}. I'll remember that.");
+        }
+
         var kind = ProfileFact().IsMatch(text) ? MemoryStore.Profile : MemoryStore.Fact;
         await memory.AddAsync(text, kind, ct);
         return new SpokenResult("Got it, I'll remember that.");

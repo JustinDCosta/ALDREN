@@ -179,6 +179,10 @@ public static partial class FastPath
     [GeneratedRegex(@"^remember(?: that)? (?<what>(?!to ).{3,300})$")]
     private static partial Regex RememberThat();
 
+    // Said in passing, without "remember": the name is still kept, so it survives the session.
+    [GeneratedRegex(@"^(?:remember (?:that )?)?(?:my name is|my names|(?:you can |please )?call me) (?!later|back|when|if|tomorrow|maybe|a |an )(?<name>[a-z]+(?: [a-z]+){0,2})$")]
+    private static partial Regex MyName();
+
     [GeneratedRegex(@"^what (?:do|else do) you (?:remember|know)(?: about (?<q>.+))?$")]
     private static partial Regex Recall();
 
@@ -363,6 +367,11 @@ public static partial class FastPath
         if (p is "what do you know about me" or "what do you remember about me")
         {
             return Tool("recall", new JsonObject { ["query"] = "" });
+        }
+
+        if (MyName().Match(p) is { Success: true } name)
+        {
+            return Tool("remember", new JsonObject { ["text"] = $"my name is {name.Groups["name"].Value}" });
         }
 
         if (RememberThat().Match(p) is { Success: true } remember)

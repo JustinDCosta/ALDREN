@@ -89,7 +89,7 @@ public partial class ShellApp : Application
         {
             reply = Core is { } core
                 ? await core.SubmitTextAsync(text, CancellationToken.None)
-                : "I'm not connected to ALDREN's background service right now. It restarts on its own; try again in a moment.";
+                : "I'm not connected to ALDREN's background service right now. It's starting up; try again in a moment.";
         }
         catch (Exception ex)
         {
