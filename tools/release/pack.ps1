@@ -42,7 +42,9 @@ if ($FromGitHub) {
 $arguments = @(
     'pack', '--packId', 'AldrenApp', '--packTitle', 'ALDREN', '--packAuthors', "Justin D'COSTA", '--packVersion', $Version,
     '--packDir', $stage, '--mainExe', 'Aldren.Core.exe', '--runtime', 'win-x64', '--shortcuts', 'StartMenuRoot',
-    '--icon', (Join-Path $stage 'Assets\aldren.ico'), '--outputDir', $Output
+    '--icon', (Join-Path $stage 'Assets\aldren.ico'), '--outputDir', $Output,
+    # A branded splash instead of Velopack's "Installing ALDREN v1.2.3" box: no version in the install window.
+    '--splashImage', (Join-Path $PSScriptRoot 'splash.png'), '--splashProgressColor', '#40DCFF'
 )
 if ($Notes) {
     $arguments += @('--releaseNotes', $Notes)
