@@ -110,10 +110,14 @@ public sealed class VoicePage() : SettingsPage("Voice & wake word")
         SaveOnToggle(speak, core, (s, on) => s with { Voice = s.Voice with { SpeakReplies = on } });
 
         Header("Wake word");
-        var wake = Switch(voice.WakeWord, "Wake word");
+        var wakeAvailable = (await core.GetSetupInfoAsync(null, CancellationToken.None)).WakeWordAvailable;
+        var wake = Switch(voice.WakeWord && wakeAvailable, "Wake word");
+        wake.IsEnabled = wakeAvailable;
         Card(
             "Wake on \"ALDREN\"",
-            "Off by default: everyday sound still wakes it by mistake about 16 times an hour. When on, the microphone stays open and Windows shows its microphone indicator.",
+            wakeAvailable
+                ? "Off by default: everyday sound still wakes it by mistake about 16 times an hour. When on, the microphone stays open and Windows shows its microphone indicator."
+                : "Not part of this download: the wake-word model was trained for one person's voice. Push-to-talk works everywhere.",
             wake,
             "");
         SaveOnToggle(wake, core, (s, on) => s with { Voice = s.Voice with { WakeWord = on } });
@@ -334,6 +338,43 @@ public sealed class AboutPage() : SettingsPage("About")
             "The assistant's model, your voice, memory, reminders and files stay on this computer. Going online happens only when you ask for research, through the gateway on this PC, and every such request is listed in Activity history.",
             glyph: "");
 
+        Header("Setup");
+        var rerun = Named(new Button { Content = "Run setup" }, "Run setup again");
+        rerun.Click += (_, _) => ShellApp.Instance.ShowSetup();
+        Card("Run setup again", "Your name, the model folder and downloads, voice, hotkeys and startup.", rerun);
+        var tour = Named(new Button { Content = "Show" }, "Show the tour again");
+        tour.Click += (_, _) => ShellApp.Instance.ShowTour();
+        Card("Show the tour again", "Six short cards on getting around ALDREN.", tour);
+
+        Header("Updates");
+        var update = await core.GetUpdateStateAsync(CancellationToken.None);
+        if (!update.Installed)
+        {
+            Card("Updates", "This is a development build. Updates come to a copy installed with Setup.exe.");
+        }
+        else
+        {
+            var install = Named(new Button { Content = "Restart to install", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }, "Install the update");
+            var check = Named(new Button { Content = "Check now" }, "Check for updates");
+            var card = Card("Updates", DescribeUpdate(update), Row(install, check));
+            install.Visibility = update.Available is null ? Visibility.Collapsed : Visibility.Visible;
+            check.Click += async (_, _) =>
+            {
+                check.IsEnabled = false;
+                card.Describe("Checking…");
+                var state = await core.CheckForUpdatesAsync(CancellationToken.None);
+                card.Describe(DescribeUpdate(state));
+                install.Visibility = state.Available is null ? Visibility.Collapsed : Visibility.Visible;
+                check.IsEnabled = true;
+            };
+            install.Click += async (_, _) => await ShellApp.Instance.InstallUpdateAsync();
+            var current = await core.GetSettingsAsync(CancellationToken.None);
+            var automatic = Switch(current.Setup.CheckForUpdates, "Check for updates when ALDREN starts");
+            Card("Check when ALDREN starts", "One request to github.com for the list of releases; nothing about you is sent.", automatic);
+            SaveOnToggle(automatic, core, (s, on) => s with { Setup = s.Setup with { CheckForUpdates = on } });
+        }
+
+        Header("Folders");
         var settings = Named(new Button { Content = "Open" }, "Open the settings folder");
         settings.Click += (_, _) => ShellApp.Instance.OpenFolder(info.SettingsFolder);
         Card("Settings", info.SettingsFolder, settings);
@@ -343,5 +384,12 @@ public sealed class AboutPage() : SettingsPage("About")
         var models = Named(new Button { Content = "Open" }, "Open the models folder");
         models.Click += (_, _) => ShellApp.Instance.OpenFolder(info.ModelsFolder);
         Card("Models, voices and the gateway", info.ModelsFolder, models);
+        Paragraph("Uninstalling ALDREN (Windows Settings > Apps) removes the app and leaves these three folders, so nothing of yours is lost by accident. Delete them yourself to remove everything.");
+
+        Header("Credits");
+        Paragraph("Language models: Qwen3.5 by Alibaba Cloud (Apache-2.0), run by llama.cpp (MIT). Speech recognition: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0). ALDREN's voice: Supertonic 3 by Supertone (OpenRAIL-M). Voice activity: Silero VAD (MIT). Speech engine: sherpa-onnx (Apache-2.0).");
     }
+
+    private static string DescribeUpdate(UpdateState state) =>
+        state.Message ?? (state.Available is { } version ? $"ALDREN {version} is ready to install." : $"Version {state.Current}.");
 }

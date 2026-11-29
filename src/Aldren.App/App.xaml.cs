@@ -39,6 +39,8 @@ public partial class ShellApp : Application
     private CoreClient _client = null!;
     private ExpandedWindow? _expanded;
     private SettingsWindow? _settings;
+    private Setup.SetupWindow? _setup;
+    private Setup.TourWindow? _tour;
     private StopKey _stopKey = null!;
     private ConversationEntry? _voiceReply;
     private long _trayRefreshed;
@@ -191,17 +193,81 @@ public partial class ShellApp : Application
         Island.ShowVoice(state, text);
     }
 
+    /// <summary>Raised on the UI thread each time Core connects, including after a restart (setup waits for it).</summary>
+    public event Action? CoreConnected;
+
     private async Task OnConnectedAsync(IAldrenCore core)
     {
         await RefreshTrayAsync();
         try
         {
-            ApplySettings(await core.GetSettingsAsync(CancellationToken.None));
+            var settings = await core.GetSettingsAsync(CancellationToken.None);
+            ApplySettings(settings);
+            // First run (Phase 10): setup until it's finished, then the how-tos once.
+            if (!settings.Setup.Completed)
+            {
+                ShowSetup();
+            }
+            else if (!settings.Setup.TourShown && _setup is null)
+            {
+                ShowTour();
+            }
         }
         catch (Exception ex)
         {
             _log.LogWarning("Couldn't read settings from Core: {Message}", ex.Message);
         }
+
+        CoreConnected?.Invoke();
+    }
+
+    /// <summary>First-run setup; Settings > About runs it again.</summary>
+    public void ShowSetup()
+    {
+        _setup ??= CreateWindow(new Setup.SetupWindow(), () => _setup = null);
+        _setup.Activate();
+        Aldren.App.Island.Native.Focus.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(_setup));
+    }
+
+    /// <summary>The how-to cards: after setup, or from Settings > About.</summary>
+    public async void ShowTour()
+    {
+        if (_tour is not null)
+        {
+            _tour.Activate();
+            return;
+        }
+
+        var settings = AldrenSettings.Default;
+        try
+        {
+            if (Core is { } core)
+            {
+                settings = await core.GetSettingsAsync(CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning("Couldn't read settings for the tour: {Message}", ex.Message);
+        }
+
+        _tour ??= CreateWindow(new Setup.TourWindow(settings), () => _tour = null);
+        _tour.Activate();
+        Aldren.App.Island.Native.Focus.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(_tour));
+    }
+
+    /// <summary>Installs a downloaded update: Core hands it to Velopack's updater and exits; the App quits so its files can be replaced.</summary>
+    public async Task InstallUpdateAsync()
+    {
+        if (Core is not { } core)
+        {
+            return;
+        }
+
+        _log.LogInformation("Installing an update");
+        await core.ApplyUpdateAsync(CancellationToken.None);
+        _watchdog.QuitRequested = true;
+        await CloseEverythingAsync();
     }
 
     /// <summary>Applies settings the App acts on itself: the hotkeys and whether the island shows on stream.</summary>
@@ -509,8 +575,15 @@ public partial class ShellApp : Application
             }
         }
 
+        await CloseEverythingAsync();
+    }
+
+    private async Task CloseEverythingAsync()
+    {
         _expanded?.Close();
         _settings?.Close();
+        _setup?.Close();
+        _tour?.Close();
         Hotkeys.Dispose();
         PushToTalk.Dispose();
         _stopKey.Dispose();
