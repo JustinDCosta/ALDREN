@@ -22,7 +22,11 @@ if ($running) {
 New-Item -ItemType Directory -Force $Destination | Out-Null
 $contained = if ($SelfContained) { 'true' } else { 'false' }
 # A release stamps its version into every assembly, so Settings > About shows it.
-$versionArgs = if ($Version) { @("-p:Version=$Version") } else { @() }
+# Assigned, not returned from an if: PowerShell would turn a one-item array into a string, and splat it letter by letter.
+$versionArgs = @()
+if ($Version) {
+    $versionArgs = @("-p:Version=$Version")
+}
 dotnet publish "$root\src\Aldren.Core\Aldren.Core.csproj" -c $Configuration -r win-x64 --self-contained $contained -o $Destination -nologo @versionArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet publish "$root\src\Aldren.App\Aldren.App.csproj" -c $Configuration -r win-x64 --self-contained $contained -p:WindowsAppSDKSelfContained=true -o $Destination -nologo @versionArgs
