@@ -545,26 +545,16 @@ public sealed partial class VoiceLoop(
     /// </summary>
     private async Task<bool> DictationAsync(string text, CancellationToken ct)
     {
-        // People often say it in one breath: "Start dictation. I love mangoes. Stop dictation."
-        var rest = text.Trim();
-        var started = DictationStart().Match(rest);
-        if (started.Success)
+        var (starts, rest, stops) = ParseDictation(text);
+        if (starts)
         {
             modes.Dictating = true;
-            rest = started.Groups["rest"].Value;
         }
         else if (!modes.Dictating)
         {
             return false;
         }
 
-        var stop = DictationStop().Match(rest);
-        if (stop.Success)
-        {
-            rest = stop.Groups["before"].Value;
-        }
-
-        rest = rest.Trim();
         string message;
         if (rest.Length > 0)
         {
@@ -576,15 +566,15 @@ public sealed partial class VoiceLoop(
                 ct);
             log.LogInformation("Dictation: {Chars} characters, {Status}", rest.Length, outcome.Status);
             message = outcome.Status == Aldren.Security.Gateway.ToolOutcomeStatus.Succeeded
-                ? stop.Success ? "Typed. Dictation off." : "Typed. Keep going, or say \"stop dictation\"."
+                ? stops ? "Typed. Dictation off." : "Typed. Keep going, or say \"stop dictation\"."
                 : outcome.Message;
         }
         else
         {
-            message = stop.Success ? "Dictation off." : "Dictation on: I'll type what you say into the field you're in. Say \"stop dictation\" to finish.";
+            message = stops ? "Dictation off." : "Dictation on: I'll type what you say into the field you're in. Say \"stop dictation\" to finish.";
         }
 
-        if (stop.Success)
+        if (stops)
         {
             modes.Dictating = false;
         }
@@ -593,10 +583,32 @@ public sealed partial class VoiceLoop(
         return true;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:start dictation(?: mode)?|start dictating|dictation mode|take dictation|dictation on|type what i say)(?! +(?:off|of))[\s\.,!:;]*(?<rest>.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline)]
+    /// <summary>
+    /// What one utterance means for voice typing: whether it starts dictation, the words to type, and whether it ends it.
+    /// People often say it in one breath: "Start dictation. I love mangoes. Stop dictation."
+    /// </summary>
+    public static (bool Starts, string Text, bool Stops) ParseDictation(string text)
+    {
+        var rest = text.Trim();
+        var started = DictationStart().Match(rest);
+        if (started.Success)
+        {
+            rest = started.Groups["rest"].Value;
+        }
+
+        var stop = DictationStop().Match(rest);
+        if (stop.Success)
+        {
+            rest = stop.Groups["before"].Value;
+        }
+
+        return (started.Success, rest.Trim(), stop.Success);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:start dictation(?: mode)?|start dictating|dictation mode|take dictation|dictation on|type what i say)(?! +(?:off|of)\b)[\s\.,!:;]*(?<rest>.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline)]
     private static partial System.Text.RegularExpressions.Regex DictationStart();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<before>.*?)[\s\.,!;]*\b(?:(?:stop|end|exit|quit|finish|close)(?: the)? dictation(?: mode)?|stop dictating|dictation(?: mode)? (?:off|of|stop|end)|turn (?:off|of) (?:the )?dictation(?: mode)?|turn (?:the )?dictation(?: mode)? (?:off|of)|stop typing)[\s\.!]*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline)]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<before>.*?)[\s\.,!;]*\b(?:(?:stop|end|exit|quit|finish|close)(?: the)? dictation(?: mode)?|stop dictating|dictation(?: mode)? (?:off|of|stop|end)|turn (?:off|of) (?:the )?dictation(?: mode)?|turn (?:the )?dictation(?: mode)? (?:off|of)|stop typing)[\s\.!]*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline)]
     private static partial System.Text.RegularExpressions.Regex DictationStop();
 
     private static bool IsStop(string text)

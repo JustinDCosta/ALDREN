@@ -164,3 +164,17 @@ public sealed class WebSiteTests
         Assert.Equal(2, CreateRoutineTool.SplitSteps("open vs code\nfocus for 50 minutes on maths").Count);
     }
 }
+
+public sealed class DictationTests
+{
+    [Theory]
+    [InlineData("Start dictation. I love mangoes. Stop dictation.", true, "I love mangoes", true)]
+    [InlineData("start dictation", true, "", false)]
+    [InlineData("dictation mode off", false, "", true)]
+    [InlineData("Dictation mode of.", false, "", true)]
+    [InlineData("turn off dictation", false, "", true)]
+    [InlineData("and that's all, stop dictating", false, "and that's all", true)]
+    [InlineData("the meeting is at noon", false, "the meeting is at noon", false)]
+    public void Dictation_phrases(string heard, bool starts, string text, bool stops) =>
+        Assert.Equal((starts, text, stops), Aldren.Core.Voice.VoiceLoop.ParseDictation(heard));
+}
