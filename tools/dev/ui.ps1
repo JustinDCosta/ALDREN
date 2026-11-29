@@ -4,8 +4,11 @@
     Dot-source it:  . tools\dev\ui.ps1
 .NOTES
     The test instance runs with ALDREN_HOME (settings, database and logs under E:\AldrenData\dev\test-home), so nothing
-    of yours is read or changed. Screenshots are cropped to ALDREN's own window. Buttons are pressed through UI
-    Automation and the hotkeys by posting WM_HOTKEY to ALDREN's host window: no synthetic mouse or keyboard input.
+    of yours is read or changed. Screenshots are cropped to ALDREN's own window, and every helper that takes a window
+    refuses one that isn't ALDREN's. Buttons are pressed through UI Automation and the hotkeys by posting WM_HOTKEY to
+    ALDREN's host window. The one exception is Save-HoverShot: WinUI shows hover states and tooltips only for real pointer
+    input in the active window, so it activates an ALDREN window, moves the real pointer (no clicks), then puts the
+    pointer and the foreground window back.
 #>
 $ErrorActionPreference = 'Stop'
 $script:AldrenDir = 'E:\AldrenData\dev\aldren'
@@ -26,6 +29,27 @@ if (-not ('AldrenDev.Native' -as [type])) {
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT value, int size);
+[StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
+[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint thread, uint to, bool attach);
+[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+[StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public MOUSEINPUT mi; }
+[DllImport("user32.dll")] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+// An absolute pointer move (MOUSEEVENTF_MOVE | ABSOLUTE | VIRTUALDESK), the kind WinUI treats as real input.
+public static uint PointerTo(int x, int y) {
+    int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
+    var input = new INPUT { type = 0, mi = new MOUSEINPUT { dx = (int)Math.Round((x - vx) * 65535.0 / (vw - 1)), dy = (int)Math.Round((y - vy) * 65535.0 / (vh - 1)), dwFlags = 0x0001 | 0x8000 | 0x4000 } };
+    return SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
+}
 '@
 }
 # Per-monitor DPI aware (v2) for this thread, so window rectangles are in real pixels.
@@ -66,10 +90,20 @@ function Start-TestAldren {
     Remove-Item Env:\ALDREN_HOME
 }
 
+function Assert-AldrenWindow {
+    # Throws unless the window belongs to an ALDREN App process, so no helper ever reads or captures another app's window.
+    param([Parameter(Mandatory)] [IntPtr] $Hwnd)
+    $processId = [uint32]0
+    [void][AldrenDev.Native]::GetWindowThreadProcessId($Hwnd, [ref]$processId)
+    $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
+    if (-not $process -or $process.ProcessName -ne 'Aldren.App') { throw "Window $Hwnd isn't one of ALDREN's." }
+}
+
 function Get-AldrenWindow {
     param([Parameter(Mandatory)] [string] $Title)
     $hwnd = [AldrenDev.Native]::FindByTitle([IntPtr]::Zero, $Title)
     if ($hwnd -eq [IntPtr]::Zero) { throw "No window titled '$Title'." }
+    Assert-AldrenWindow $hwnd
     $hwnd
 }
 
@@ -78,7 +112,7 @@ function Wait-AldrenWindow {
     $until = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $until) {
         $hwnd = [AldrenDev.Native]::FindByTitle([IntPtr]::Zero, $Title)
-        if ($hwnd -ne [IntPtr]::Zero) { return $hwnd }
+        if ($hwnd -ne [IntPtr]::Zero) { Assert-AldrenWindow $hwnd; return $hwnd }
         Start-Sleep -Milliseconds 300
     }
     throw "No window titled '$Title' after $Seconds s."
@@ -101,6 +135,7 @@ function Send-TrayCommand {
 function Save-WindowShot {
     # -Window draws the window itself (PrintWindow), so nothing in front of it is captured; without it the screen region is copied (the island).
     param([Parameter(Mandatory)] [IntPtr] $Hwnd, [Parameter(Mandatory)] [string] $Path, [int[]] $Crop, [switch] $Window, [double] $Scale = 1)
+    Assert-AldrenWindow $Hwnd
     $r = New-Object AldrenDev.Native+RECT
     # The visible frame, without the invisible resize borders.
     if ([AldrenDev.Native]::DwmGetWindowAttribute($Hwnd, 9, [ref]$r, 16) -ne 0 -or ($r.Right - $r.Left) -le 0) {
@@ -183,11 +218,62 @@ function Get-UiaText {
     }
 }
 
+function Save-HoverShot {
+    # Rests the real pointer on a point of an ALDREN window (pixels from its visible top-left corner), waits, and saves the
+    # strip of the window from Top to Top+Height as seen on screen, tooltips included. The strip is captured only if
+    # ALDREN's window is what's on screen at its corners. Nothing is clicked; pointer and foreground window go back after.
+    param([Parameter(Mandatory)] [IntPtr] $Hwnd, [Parameter(Mandatory)] [int] $X, [Parameter(Mandatory)] [int] $Y,
+        [Parameter(Mandatory)] [string] $Path, [int] $Top = 0, [int] $Height = 160, [int] $WaitMs = 2000)
+    Assert-AldrenWindow $Hwnd
+    $r = New-Object AldrenDev.Native+RECT
+    if ([AldrenDev.Native]::DwmGetWindowAttribute($Hwnd, 9, [ref]$r, 16) -ne 0) { [void][AldrenDev.Native]::GetWindowRect($Hwnd, [ref]$r) }
+    $width = $r.Right - $r.Left
+    $previous = [AldrenDev.Native]::GetForegroundWindow()
+    $saved = New-Object AldrenDev.Native+POINT
+    [void][AldrenDev.Native]::GetCursorPos([ref]$saved)
+    $activate = {
+        param([IntPtr] $target)
+        # A background process may bring a window forward only while attached to the foreground thread's input.
+        $foregroundThread = [AldrenDev.Native]::GetWindowThreadProcessId([AldrenDev.Native]::GetForegroundWindow(), [IntPtr]::Zero)
+        $me = [AldrenDev.Native]::GetCurrentThreadId()
+        [void][AldrenDev.Native]::AttachThreadInput($me, $foregroundThread, $true)
+        [void][AldrenDev.Native]::BringWindowToTop($target)
+        [void][AldrenDev.Native]::SetForegroundWindow($target)
+        [void][AldrenDev.Native]::AttachThreadInput($me, $foregroundThread, $false)
+    }
+    try {
+        & $activate $Hwnd
+        Start-Sleep -Milliseconds 250
+        foreach ($dx in -12, -8, -4, -2, 0) {
+            [void][AldrenDev.Native]::PointerTo($r.Left + $X + $dx, $r.Top + $Y)
+            Start-Sleep -Milliseconds 60
+        }
+        Start-Sleep -Milliseconds $WaitMs
+        foreach ($corner in @(@(2, ($Top + 2)), @(($width - 3), ($Top + 2)), @(2, ($Top + $Height - 2)), @(($width - 3), ($Top + $Height - 2)))) {
+            $p = New-Object AldrenDev.Native+POINT
+            $p.X = $r.Left + $corner[0]
+            $p.Y = $r.Top + $corner[1]
+            if ([AldrenDev.Native]::GetAncestor([AldrenDev.Native]::WindowFromPoint($p), 2) -ne $Hwnd) { throw "Another window covers ALDREN's at $($corner -join ',')." }
+        }
+        $bitmap = New-Object System.Drawing.Bitmap $width, $Height
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $graphics.CopyFromScreen($r.Left, $r.Top + $Top, 0, 0, $bitmap.Size)
+        $graphics.Dispose()
+        New-Item -ItemType Directory -Force (Split-Path -Parent $Path) | Out-Null
+        $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+        $bitmap.Dispose()
+        $Path
+    } finally {
+        [void][AldrenDev.Native]::SetCursorPos($saved.X, $saved.Y)
+        if ($previous -ne [IntPtr]::Zero -and $previous -ne $Hwnd) { & $activate $previous }
+    }
+}
+
 function Read-TestLog {
     param([ValidateSet('core', 'app')] [string] $Name = 'core', [int] $Lines = 30)
     $log = Get-ChildItem "$script:TestHome\data\logs\$Name-*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
     if (-not $log) { return "No $Name log yet." }
-    Get-Content $log.FullName -Tail $Lines | ForEach-Object {
+    Get-Content $log.FullName -Tail $Lines -Encoding UTF8 | ForEach-Object {
         try { $e = $_ | ConvertFrom-Json } catch { return $_ }
         $m = $e.'@mt'
         foreach ($p in $e.PSObject.Properties) {
