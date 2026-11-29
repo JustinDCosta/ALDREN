@@ -85,6 +85,19 @@ public sealed class CoreService(
         await AuditUserActionAsync("complete_task", $$"""{"id":{{id}}}""", "Completed from Settings > Reminders & tasks");
     }
 
+    public async Task<TaskItem> AddTaskAsync(string text, CancellationToken cancellationToken)
+    {
+        text = text.Trim();
+        if (text.Length is 0 or > 300)
+        {
+            throw new ArgumentException("A task is 1–300 characters.", nameof(text));
+        }
+
+        var task = await assistant.AddTaskAsync(text, cancellationToken);
+        await AuditUserActionAsync("add_task", $$"""{"id":{{task.Id}}}""", "Added from Settings > Reminders & tasks");
+        return new TaskItem(task.Id, task.Text);
+    }
+
     public Task<PresenceInfo> GetPresenceAsync(CancellationToken cancellationToken)
     {
         var s = presence.Snapshot();
@@ -277,6 +290,26 @@ public sealed class CoreService(
     }
 
     public async Task EndFocusAsync(CancellationToken cancellationToken) => await focus.EndAsync(early: true, cancellationToken);
+
+    public async Task<string> StartFocusAsync(string goal, int minutes, string profile, CancellationToken cancellationToken)
+    {
+        goal = goal.Trim();
+        if (goal.Length == 0)
+        {
+            goal = profile == "work" ? "work" : "studying";
+        }
+
+        try
+        {
+            var session = await focus.StartAsync(goal.Length > 120 ? goal[..120] : goal, Math.Clamp(minutes, 5, 240), profile, cancellationToken);
+            await AuditUserActionAsync("start_focus", $$"""{"id":{{session.Id}}}""", "Started from Settings > Focus mode");
+            return $"Focusing on {session.Goal} until {focus.Local(session.Ends)}.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.Message;
+        }
+    }
 
     private Task AuditSettingAsync(string action, string summary, CancellationToken ct) =>
         audit.AppendAsync(

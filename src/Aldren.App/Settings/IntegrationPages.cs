@@ -189,6 +189,27 @@ public sealed class FocusPage() : SettingsPage("Focus mode")
         var end = Named(new Button { Content = "End now" }, "End the focus session");
         var status = Card("", null, end, "");
 
+        // Starting one here as well as by voice: what for, how long, which profile.
+        var goal = Named(new TextBox { PlaceholderText = "What are you focusing on?", MaxLength = 120 }, "Focus goal");
+        var length = Named(new ComboBox { ItemsSource = new[] { "25 minutes", "50 minutes", "90 minutes" }, SelectedIndex = 1, MinWidth = 132 }, "Focus length");
+        var profile = Named(new ComboBox { ItemsSource = new[] { "Study", "Work" }, SelectedIndex = 0, MinWidth = 104 }, "Focus profile");
+        var start = Named(new Button { Content = "Start", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }, "Start a focus session");
+        var form = new Grid { ColumnSpacing = 8 };
+        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var i = 0; i < 3; i++)
+        {
+            form.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        }
+
+        UIElement[] parts = [goal, length, profile, start];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            Grid.SetColumn((FrameworkElement)parts[i], i);
+            form.Children.Add(parts[i]);
+        }
+
+        var startCard = AddCard(form);
+
         Header("Last 7 days");
         var stats = new Grid { ColumnSpacing = 12 };
         TextBlock[] values = new TextBlock[4];
@@ -213,8 +234,30 @@ public sealed class FocusPage() : SettingsPage("Focus mode")
         end.Click += async (_, _) =>
         {
             await core.EndFocusAsync(CancellationToken.None);
+            ClearNote();
             await ShowAsync();
             await ShellApp.Instance.RefreshTrayAsync();
+        };
+        start.Click += async (_, _) =>
+        {
+            start.IsEnabled = false;
+            try
+            {
+                int[] minutes = [25, 50, 90];
+                var result = await core.StartFocusAsync(goal.Text, minutes[Math.Max(0, length.SelectedIndex)], profile.SelectedIndex == 1 ? "work" : "study", CancellationToken.None);
+                Note(result, result.StartsWith("Focusing", StringComparison.Ordinal) ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+                goal.Text = "";
+                await ShowAsync();
+                await ShellApp.Instance.RefreshTrayAsync();
+            }
+            catch (Exception ex)
+            {
+                Note("Couldn't start the session: " + ex.Message, InfoBarSeverity.Error);
+            }
+            finally
+            {
+                start.IsEnabled = true;
+            }
         };
         await ShowAsync();
 
@@ -222,8 +265,9 @@ public sealed class FocusPage() : SettingsPage("Focus mode")
         {
             var info = await core.GetFocusAsync(CancellationToken.None);
             status.Title.Text = info.Active ? $"Focusing on {info.Goal}" : "No focus session is running";
-            status.Describe(info.Active ? $"Until {info.Ends}  ·  {info.Slips} slip{(info.Slips == 1 ? "" : "s")} so far" : "Say \"focus for 25 minutes on…\" to start one.");
+            status.Describe(info.Active ? $"Until {info.Ends}  ·  {info.Slips} slip{(info.Slips == 1 ? "" : "s")} so far" : "Start one below, or say \"focus for 25 minutes on…\".");
             end.Visibility = info.Active ? Visibility.Visible : Visibility.Collapsed;
+            startCard.Visibility = info.Active ? Visibility.Collapsed : Visibility.Visible;
             values[0].Text = info.WeekSessions.ToString();
             values[1].Text = info.WeekMinutes.ToString();
             values[2].Text = info.WeekSlips.ToString();

@@ -27,6 +27,9 @@ public interface IAldrenCore
 
     Task CompleteTaskAsync(long id, CancellationToken cancellationToken);
 
+    /// <summary>Adds a task to your list from Settings and returns it.</summary>
+    Task<TaskItem> AddTaskAsync(string text, CancellationToken cancellationToken);
+
     Task<PresenceInfo> GetPresenceAsync(CancellationToken cancellationToken);
 
     /// <summary>Saves the network the PC is on as home (from Settings, on your click). Returns what happened, in words.</summary>
@@ -78,6 +81,9 @@ public interface IAldrenCore
 
     /// <summary>The emergency exit, from the tray or Settings.</summary>
     Task EndFocusAsync(CancellationToken cancellationToken);
+
+    /// <summary>Starts a focus session from Settings: profile "study" or "work", 5–240 minutes. Returns what happened, in a sentence.</summary>
+    Task<string> StartFocusAsync(string goal, int minutes, string profile, CancellationToken cancellationToken);
 
     /// <summary>"New conversation": ALDREN forgets this session's earlier turns (what you asked it to remember stays).</summary>
     Task NewConversationAsync(CancellationToken cancellationToken);

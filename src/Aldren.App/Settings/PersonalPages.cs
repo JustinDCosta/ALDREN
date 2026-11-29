@@ -83,20 +83,78 @@ public sealed class RemindersPage() : SettingsPage(
         }
 
         Header("Tasks");
-        var tasks = await core.GetTasksAsync(CancellationToken.None);
-        if (tasks.Count == 0)
-        {
-            Paragraph("No open tasks.");
-        }
+        var newTask = Named(new TextBox { PlaceholderText = "Add a task", MaxLength = 300 }, "New task");
+        var add = Named(new Button { Content = "Add" }, "Add the task");
+        var form = new Grid { ColumnSpacing = 8 };
+        form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        form.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(add, 1);
+        form.Children.Add(newTask);
+        form.Children.Add(add);
+        AddCard(form);
 
+        var tasks = await core.GetTasksAsync(CancellationToken.None);
         _openTasks = tasks.Count;
+        ShowEmptyTasks();
         foreach (var t in tasks)
         {
             TaskLine(core, t);
         }
+
+        add.Click += async (_, _) => await AddAsync();
+        newTask.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter)
+            {
+                e.Handled = true;
+                await AddAsync();
+            }
+        };
+
+        async Task AddAsync()
+        {
+            if (newTask.Text.Trim().Length == 0)
+            {
+                return;
+            }
+
+            add.IsEnabled = false;
+            try
+            {
+                var task = await core.AddTaskAsync(newTask.Text, CancellationToken.None);
+                newTask.Text = "";
+                _openTasks++;
+                ShowEmptyTasks();
+                TaskLine(core, task);
+                ClearNote();
+            }
+            catch (Exception ex)
+            {
+                Note("Couldn't add the task: " + ex.Message, InfoBarSeverity.Error);
+            }
+            finally
+            {
+                add.IsEnabled = true;
+            }
+        }
     }
 
     private int _openTasks;
+    private TextBlock? _noTasks;
+
+    /// <summary>"No open tasks." while the list is empty, and gone once there is one.</summary>
+    private void ShowEmptyTasks()
+    {
+        if (_openTasks == 0 && _noTasks is null)
+        {
+            _noTasks = Paragraph("No open tasks.");
+        }
+        else if (_openTasks > 0 && _noTasks is not null)
+        {
+            Body.Children.Remove(_noTasks);
+            _noTasks = null;
+        }
+    }
 
     /// <summary>A task with a real tick box: ticking it completes the task, crosses it out and removes the row.</summary>
     private void TaskLine(IAldrenCore core, TaskItem task)
@@ -113,10 +171,8 @@ public sealed class RemindersPage() : SettingsPage(
                 await core.CompleteTaskAsync(task.Id, CancellationToken.None);
                 await Task.Delay(400);
                 Body.Children.Remove(card);
-                if (--_openTasks == 0)
-                {
-                    Paragraph("No open tasks.");
-                }
+                _openTasks--;
+                ShowEmptyTasks();
             }
             catch (Exception ex)
             {
