@@ -14,6 +14,19 @@ public sealed record VoiceOptions
     public string WakeFeatures => Path.Combine(ModelsRoot, "openwakeword");
     public string WakeModel => Path.Combine(ModelsRoot, "aldren-wakeword-4.npz");
 
+    /// <summary>The files voice needs that aren't in <see cref="ModelsRoot"/> (first-run setup downloads them).</summary>
+    public IReadOnlyList<string> MissingFiles() =>
+        new[]
+        {
+            SileroVad,
+            Path.Combine(Parakeet, "encoder.int8.onnx"),
+            Path.Combine(Parakeet, "decoder.int8.onnx"),
+            Path.Combine(Parakeet, "joiner.int8.onnx"),
+            Path.Combine(Parakeet, "tokens.txt"),
+            Path.Combine(Supertonic, "vocoder.int8.onnx"),
+            Path.Combine(Supertonic, "text_encoder.int8.onnx"),
+        }.Where(f => !File.Exists(f)).ToList();
+
     /// <summary>Supertonic preset voice 5 (ADR-0011).</summary>
     public int Voice { get; init; } = 5;
 

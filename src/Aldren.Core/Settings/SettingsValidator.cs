@@ -31,6 +31,23 @@ public static class SettingsValidator
             errors.Add("Cloud settings are missing.");
         }
 
+        if (settings.Setup is null)
+        {
+            errors.Add("Setup settings are missing.");
+        }
+        else
+        {
+            if (settings.Setup.ModelFolder is { } folder && !Path.IsPathFullyQualified(folder))
+            {
+                errors.Add($"The model folder '{folder}' must be a full path, like D:\\AldrenData.");
+            }
+
+            if (settings.Setup.Tier is not ("gpu" or "cpu"))
+            {
+                errors.Add($"'{settings.Setup.Tier}' isn't a hardware tier; use gpu or cpu.");
+            }
+        }
+
         if (settings.Presence is null)
         {
             errors.Add("Home & away settings are missing.");

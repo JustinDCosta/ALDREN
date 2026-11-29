@@ -85,6 +85,30 @@ public interface IAldrenCore
     /// <summary>Starts a focus session from Settings: profile "study" or "work", 5–240 minutes. Returns what happened, in a sentence.</summary>
     Task<string> StartFocusAsync(string goal, int minutes, string profile, CancellationToken cancellationToken);
 
+    /// <summary>First-run setup (Phase 10): hardware tier, model folder (null: the saved or default one) and what's missing there.</summary>
+    Task<SetupInfo> GetSetupInfoAsync(string? modelFolder, CancellationToken cancellationToken);
+
+    /// <summary>Starts downloading what's missing for the tier into the folder, in the background; poll <see cref="GetDownloadProgressAsync"/>.</summary>
+    Task StartModelDownloadAsync(string modelFolder, string tier, CancellationToken cancellationToken);
+
+    Task<DownloadProgress> GetDownloadProgressAsync(CancellationToken cancellationToken);
+
+    Task CancelModelDownloadAsync(CancellationToken cancellationToken);
+
+    /// <summary>Saves your name as a profile memory, replacing an earlier one.</summary>
+    Task SetUserNameAsync(string name, CancellationToken cancellationToken);
+
+    /// <summary>Restarts Core (the App stays and reconnects), so a new model folder and new models take effect.</summary>
+    Task RestartAsync(CancellationToken cancellationToken);
+
+    /// <summary>An installed copy: checks GitHub for a newer release and downloads it.</summary>
+    Task<UpdateState> CheckForUpdatesAsync(CancellationToken cancellationToken);
+
+    Task<UpdateState> GetUpdateStateAsync(CancellationToken cancellationToken);
+
+    /// <summary>Installs the downloaded update: Core exits, the update is applied and ALDREN starts again. The App quits first.</summary>
+    Task ApplyUpdateAsync(CancellationToken cancellationToken);
+
     /// <summary>"New conversation": ALDREN forgets this session's earlier turns (what you asked it to remember stays).</summary>
     Task NewConversationAsync(CancellationToken cancellationToken);
 

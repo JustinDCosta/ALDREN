@@ -157,7 +157,20 @@ try
     builder.Services.AddSingleton<ITool, ListRoutinesTool>();
     builder.Services.AddSingleton<ITool, TypeTextTool>();
 
-    builder.Services.AddSingleton(new InferenceOptions());
+    // The model folder and tier come from first-run setup (Phase 10); a restart applies a change.
+    builder.Services.AddSingleton(sp =>
+    {
+        var current = sp.GetRequiredService<SettingsStore>().Current;
+        return new InferenceOptions
+        {
+            DataRoot = Aldren.Core.Setup.ModelFolder.Resolve(current, paths),
+            Tier = current.Setup.Tier,
+            CpuModelFile = current.Setup.Tier == "cpu" ? Aldren.Core.Setup.HardwareTier.Detect().CpuModelFile : Aldren.Core.Setup.HardwareTier.SmallCpuModel,
+        };
+    });
+    builder.Services.AddSingleton(sp => new Aldren.Core.Setup.ModelDownloader(
+        sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Aldren.Core.Setup.ModelDownloader>>()));
+    builder.Services.AddSingleton<Aldren.Core.Setup.UpdateService>();
     builder.Services.AddSingleton<InferenceHost>();
     builder.Services.AddSingleton<IInferenceHost>(sp => sp.GetRequiredService<InferenceHost>());
     builder.Services.AddSingleton<ResidencyManager>();
@@ -181,7 +194,7 @@ try
         sp.GetRequiredService<ILogger<Aldren.Cloud.CloudPolicy>>()));
     builder.Services.AddSingleton<Aldren.Research.ResearchPipeline>();
     builder.Services.AddSingleton<ResearchBrain>();
-    builder.Services.AddSingleton(new VoiceOptions());
+    builder.Services.AddSingleton(sp => new VoiceOptions { ModelsRoot = Path.Combine(sp.GetRequiredService<InferenceOptions>().DataRoot, "voice", "models") });
     builder.Services.AddSingleton<VoiceLoop>();
 
     builder.Services.AddSingleton(new MemoryStore(paths.DatabasePath));
@@ -222,6 +235,7 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<PresenceMonitor>());
     builder.Services.AddHostedService<PresenceCoordinator>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Aldren.Cloud.GatewaySupervisor>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Aldren.Core.Setup.UpdateService>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Aldren.Core.Focus.FocusService>());
 
     using var host = builder.Build();

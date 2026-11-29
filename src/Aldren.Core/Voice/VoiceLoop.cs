@@ -46,6 +46,7 @@ public sealed partial class VoiceLoop(
     private volatile bool _listenAgain;
     private volatile bool _interruptedByHotkey;
     private volatile bool _endTurn;
+    private volatile bool _modelsMissing;
     private readonly Queue<float> _wakeHistory = new();
     private CancellationToken _stopping;
 
@@ -137,6 +138,14 @@ public sealed partial class VoiceLoop(
         await Task.Run(() =>
         {
             var clock = Stopwatch.StartNew();
+            var missing = options.MissingFiles();
+            if (missing.Count > 0)
+            {
+                _modelsMissing = true;
+                log.LogWarning("Voice models aren't downloaded yet ({Count} files missing, such as {File}); voice is off until setup gets them", missing.Count, missing[0]);
+                return;
+            }
+
             try
             {
                 _recognizer = new SpeechRecognizer(options);
@@ -154,7 +163,8 @@ public sealed partial class VoiceLoop(
         {
             try
             {
-                var wanted = settings.Current.Voice.WakeWord && _recognizer is not null;
+                // The wake-word model isn't part of the public download, so a fresh install has none.
+                var wanted = settings.Current.Voice.WakeWord && _recognizer is not null && File.Exists(options.WakeModel);
                 if (wanted && _wake is null)
                 {
                     StartWakeWord();
@@ -320,7 +330,11 @@ public sealed partial class VoiceLoop(
         {
             if (_recognizer is null || _speaker is null)
             {
-                await ShowAsync(VoiceState.Error, "My voice models aren't loaded. The log has the details.");
+                await ShowAsync(
+                    VoiceState.Error,
+                    _modelsMissing
+                        ? "My voice models aren't downloaded yet. Finish setup to get them: Settings > About > Run setup again."
+                        : "My voice models aren't loaded. The log has the details.");
                 return;
             }
 

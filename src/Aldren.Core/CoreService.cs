@@ -37,7 +37,9 @@ public sealed class CoreService(
     ModeState modes,
     Tools.RoutineStore routines,
     Aldren.Common.AldrenPaths paths,
-    Ipc.AppConnections connections) : IAldrenCore
+    Ipc.AppConnections connections,
+    Setup.ModelDownloader downloader,
+    Setup.UpdateService updates) : IAldrenCore
 {
     public Task<CloudStatusInfo> GetCloudStatusAsync(CancellationToken cancellationToken) => Task.FromResult(CloudStatus());
 
@@ -408,6 +410,93 @@ public sealed class CoreService(
         var deleted = await memory.DeleteAllAsync(cancellationToken);
         await AuditUserActionAsync("delete_all_memories", "{}", $"Deleted {deleted} memories from Settings > Privacy & data");
         return deleted;
+    }
+
+    public Task<SetupInfo> GetSetupInfoAsync(string? modelFolder, CancellationToken cancellationToken)
+    {
+        var hardware = Setup.HardwareTier.Detect();
+        var folder = string.IsNullOrWhiteSpace(modelFolder) ? Setup.ModelFolder.Resolve(settings.Current, paths) : modelFolder;
+        var assets = Setup.ModelAssets.For(hardware.Tier, hardware.CpuModelFile)
+            .Select(a => new SetupAsset(a.Id, a.Title, a.Bytes, File.Exists(Path.Combine(folder, a.Check))))
+            .ToList();
+        // Archives need room to unpack next to the download.
+        var needed = assets.Where(a => !a.Present).Sum(a => a.Bytes) * 2;
+        return Task.FromResult(new SetupInfo(
+            hardware.Tier, hardware.Reason, folder, Setup.ModelFolder.Suggest(paths, needed), Setup.ModelFolder.FreeBytes(folder), assets,
+            File.Exists(Path.Combine(folder, "voice", "models", "aldren-wakeword-4.npz")), updates.Installed, Version));
+    }
+
+    public async Task StartModelDownloadAsync(string modelFolder, string tier, CancellationToken cancellationToken)
+    {
+        if (!Path.IsPathFullyQualified(modelFolder))
+        {
+            throw new ArgumentException("The model folder must be a full path, like D:\\AldrenData.", nameof(modelFolder));
+        }
+
+        if (tier is not ("gpu" or "cpu"))
+        {
+            throw new ArgumentException("The tier is gpu or cpu.", nameof(tier));
+        }
+
+        Directory.CreateDirectory(modelFolder);
+        var current = settings.Current;
+        var saved = await settings.SaveAsync(current with { Setup = current.Setup with { ModelFolder = modelFolder, Tier = tier } }, cancellationToken);
+        if (!saved.Saved)
+        {
+            throw new InvalidOperationException(string.Join(" ", saved.Errors));
+        }
+
+        var cpuModel = tier == "cpu" ? Setup.HardwareTier.Detect().CpuModelFile : Setup.HardwareTier.SmallCpuModel;
+        downloader.Start(modelFolder, Setup.ModelAssets.For(tier, cpuModel));
+    }
+
+    public Task<DownloadProgress> GetDownloadProgressAsync(CancellationToken cancellationToken) => Task.FromResult(downloader.Progress);
+
+    public Task CancelModelDownloadAsync(CancellationToken cancellationToken)
+    {
+        downloader.Cancel();
+        return Task.CompletedTask;
+    }
+
+    public async Task SetUserNameAsync(string name, CancellationToken cancellationToken)
+    {
+        name = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length is 0 or > 60 || !name.All(c => char.IsLetter(c) || c is ' ' or '\'' or '-'))
+        {
+            throw new ArgumentException("A name is 1–60 letters; spaces, hyphens and apostrophes are fine.", nameof(name));
+        }
+
+        // The same fact "my name is …" saves, so the two never disagree; a new name replaces the old.
+        foreach (var old in (await memory.ProfileAsync(cancellationToken)).Where(m => m.Text.StartsWith("My name is ", StringComparison.OrdinalIgnoreCase)))
+        {
+            await memory.DeleteAsync(old.Id, cancellationToken);
+        }
+
+        await memory.AddAsync($"My name is {name}", Aldren.Memory.MemoryStore.Profile, cancellationToken);
+        await AuditUserActionAsync("set_name", "{}", "Set in first-run setup");
+    }
+
+    public Task RestartAsync(CancellationToken cancellationToken)
+    {
+        // The App stays, relaunches Core when the connection drops, and the new Core adopts it.
+        supervisor.RequestShutdown();
+        lifetime.StopApplication();
+        return Task.CompletedTask;
+    }
+
+    public Task<UpdateState> CheckForUpdatesAsync(CancellationToken cancellationToken) => updates.CheckAsync(cancellationToken);
+
+    public Task<UpdateState> GetUpdateStateAsync(CancellationToken cancellationToken) => Task.FromResult(updates.State);
+
+    public Task ApplyUpdateAsync(CancellationToken cancellationToken)
+    {
+        if (updates.Apply())
+        {
+            supervisor.RequestShutdown();
+            lifetime.StopApplication();
+        }
+
+        return Task.CompletedTask;
     }
 
     public Task ShutdownAsync(CancellationToken cancellationToken)

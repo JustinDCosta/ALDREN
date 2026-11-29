@@ -73,7 +73,7 @@ public sealed class ResidencyManager(
         try
         {
             // On battery the GPU still serves the request; the idle unload just comes sooner.
-            if (!GamingMode)
+            if (!GamingMode && options.UsesGpu)
             {
                 var gpu = await EnsureGpuLockedAsync(ct);
                 if (gpu is not null)
@@ -153,7 +153,7 @@ public sealed class ResidencyManager(
         if (!_preloadDone && now - started >= options.PreloadDelay)
         {
             _preloadDone = true;
-            if (onAc && !GamingMode && _gpu is null)
+            if (onAc && !GamingMode && _gpu is null && options.UsesGpu)
             {
                 await _gate.WaitAsync(ct);
                 try
@@ -176,6 +176,12 @@ public sealed class ResidencyManager(
         if (_gpu is { HasExited: false })
         {
             return _gpu;
+        }
+
+        if (!File.Exists(options.LlamaServerPath) || !File.Exists(options.QuickModelPath))
+        {
+            // Not downloaded (first-run setup skipped or unfinished): the CPU model, if it's there, answers instead.
+            return null;
         }
 
         var free = Nvml.FreeMiB();
@@ -205,6 +211,12 @@ public sealed class ResidencyManager(
         if (_cpu is { HasExited: false })
         {
             return _cpu;
+        }
+
+        if (!File.Exists(options.LlamaServerPath) || !File.Exists(options.CpuModelPath))
+        {
+            throw new ModelUnavailableException(
+                "My language model isn't downloaded yet. Finish setup to get it: Settings > About > Run setup again.");
         }
 
         try

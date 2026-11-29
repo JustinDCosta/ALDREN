@@ -6,8 +6,26 @@ namespace Aldren.Core.Settings;
 /// <summary>Step n upgrades a settings document from version n to n + 1.</summary>
 public sealed class SettingsMigrator(IReadOnlyDictionary<int, Func<JsonObject, JsonObject>> steps)
 {
-    public static SettingsMigrator Default { get; } = new(new Dictionary<int, Func<JsonObject, JsonObject>>
+    /// <summary>Before Phase 10 the model folder was always this one.</summary>
+    public const string LegacyModelFolder = @"E:\AldrenData";
+
+    public static SettingsMigrator Default { get; } = Create(LegacyModelFolder);
+
+    /// <param name="legacyModelFolder">Kept as the model folder by the 4 → 5 step when it exists.</param>
+    public static SettingsMigrator Create(string legacyModelFolder) => new(new Dictionary<int, Func<JsonObject, JsonObject>>
     {
+        // 4 → 5: first-run setup (Phase 10). An existing install was set up by hand, and keeps the models where they are.
+        [4] = document =>
+        {
+            var setup = new JsonObject { ["completed"] = true, ["tourShown"] = true };
+            if (Directory.Exists(legacyModelFolder))
+            {
+                setup["modelFolder"] = legacyModelFolder;
+            }
+
+            document["setup"] = setup;
+            return document;
+        },
         // 1 → 2: the Voice section (Phase 3), with its defaults.
         [1] = document =>
         {

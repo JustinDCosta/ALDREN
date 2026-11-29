@@ -5,11 +5,20 @@ public sealed record InferenceOptions
 {
     public string DataRoot { get; init; } = Environment.GetEnvironmentVariable("ALDREN_DATA_ROOT") ?? @"E:\AldrenData";
 
-    public string LlamaServerPath => Path.Combine(DataRoot, @"tools\llama.cpp\b12023\llama-server.exe");
+    /// <summary>"gpu": the CUDA build and the 4B on the GPU, the CPU model while a game runs. "cpu": the CPU build and the CPU model only (Phase 10).</summary>
+    public string Tier { get; init; } = "gpu";
+
+    public bool UsesGpu => Tier == "gpu";
+
+    public string LlamaServerPath => Path.Combine(DataRoot, UsesGpu ? @"tools\llama.cpp\b12023\llama-server.exe" : @"tools\llama.cpp\b12023-cpu\llama-server.exe");
     public string QuickModelPath => Path.Combine(DataRoot, @"models\qwen3.5-4b\Qwen3.5-4B-Q4_K_M.gguf");
     public string ProjectorPath => Path.Combine(DataRoot, @"models\qwen3.5-4b\mmproj-F16.gguf");
     public string DeepModelPath => Path.Combine(DataRoot, @"models\qwen3.5-9b\Qwen3.5-9B-Q3_K_M.gguf");
-    public string CpuModelPath => Path.Combine(DataRoot, @"models\qwen3.5-0.8b\Qwen3.5-0.8B-Q4_K_M.gguf");
+
+    /// <summary>The CPU model, under <see cref="DataRoot"/>: the 0.8B, or the 2B on a CPU-tier PC with 12 GB of RAM or more.</summary>
+    public string CpuModelFile { get; init; } = @"models\qwen3.5-0.8b\Qwen3.5-0.8B-Q4_K_M.gguf";
+
+    public string CpuModelPath => Path.Combine(DataRoot, CpuModelFile);
 
     public int ContextSize { get; init; } = 8192;
 

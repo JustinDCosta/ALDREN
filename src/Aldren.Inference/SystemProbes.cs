@@ -35,6 +35,43 @@ public static unsafe partial class Nvml
     [LibraryImport("nvml.dll")]
     private static partial int nvmlDeviceGetMemoryInfo(nint device, MemoryInfo* memory);
 
+    [LibraryImport("nvml.dll")]
+    private static partial int nvmlDeviceGetName(nint device, byte* name, uint length);
+
+    [LibraryImport("nvml.dll")]
+    private static partial int nvmlSystemGetCudaDriverVersion_v2(int* version);
+
+    /// <summary>Total MiB on the first GPU; null without an NVIDIA driver.</summary>
+    public static long? TotalMiB()
+    {
+        if (!Initialised.Value || nvmlDeviceGetHandleByIndex_v2(0, out var device) != 0)
+        {
+            return null;
+        }
+
+        MemoryInfo info;
+        return nvmlDeviceGetMemoryInfo(device, &info) == 0 ? (long)(info.Total / (1024 * 1024)) : null;
+    }
+
+    /// <summary>The first GPU's name, such as "NVIDIA GeForce RTX 3060 Laptop GPU".</summary>
+    public static string? Name()
+    {
+        if (!Initialised.Value || nvmlDeviceGetHandleByIndex_v2(0, out var device) != 0)
+        {
+            return null;
+        }
+
+        var buffer = stackalloc byte[96];
+        return nvmlDeviceGetName(device, buffer, 96) == 0 ? new string((sbyte*)buffer) : null;
+    }
+
+    /// <summary>The newest CUDA version the driver supports, as 1000 × major + 10 × minor (13040 is 13.4); null without NVML.</summary>
+    public static int? CudaDriverVersion()
+    {
+        int version;
+        return Initialised.Value && nvmlSystemGetCudaDriverVersion_v2(&version) == 0 ? version : null;
+    }
+
     /// <summary>Free MiB on the first GPU; null when NVML isn't available.</summary>
     public static long? FreeMiB()
     {
