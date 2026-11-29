@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Draws toolselease\splash.png, the window Setup shows while it installs: ALDREN's mark and name, no version.
+    Draws splash.png next to this script, the window Setup shows while it installs: ALDREN's mark and name, no version.
     pack.ps1 passes it to vpk with the brand blue for the progress bar.
 #>
 param([string] $Out = (Join-Path $PSScriptRoot 'splash.png'))
