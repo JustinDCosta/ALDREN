@@ -113,7 +113,7 @@ public sealed class VoicePage() : SettingsPage("Voice & wake word")
         var wake = Switch(voice.WakeWord, "Wake word");
         Card(
             "Wake on \"ALDREN\"",
-            "Off by default: it still triggers about 16 times an hour on everyday sound (the target is 0.5). When on, the microphone stays open and Windows shows its microphone indicator.",
+            "Off by default: everyday sound still wakes it by mistake about 16 times an hour. When on, the microphone stays open and Windows shows its microphone indicator.",
             wake,
             "");
         SaveOnToggle(wake, core, (s, on) => s with { Voice = s.Voice with { WakeWord = on } });
@@ -138,12 +138,37 @@ public sealed class PermissionsPage() : SettingsPage(
     "Permissions",
     "Each switch allows or blocks one kind of action. No model can change these; only you can, here. Changes are recorded in Activity history.")
 {
+    /// <summary>The groups on the page, by the first part of the permission's name ("apps.close" is in Apps and windows).</summary>
+    private static readonly (string Title, string[] Areas)[] Groups =
+    [
+        ("Assistant", ["assistant", "memory", "presence", "system"]),
+        ("Apps and windows", ["apps", "windows"]),
+        ("Screen, files and clipboard", ["screen", "files", "clipboard"]),
+        ("Browser and Google", ["browser", "google"]),
+        ("Sound, media and voice", ["audio", "media", "voice"]),
+        ("Focus mode", ["focus"]),
+        ("Developer", ["dev", "diagnostics"]),
+    ];
+
     protected override async Task LoadAsync(IAldrenCore core)
     {
-        foreach (var permission in await core.GetPermissionsAsync(CancellationToken.None))
+        var permissions = await core.GetPermissionsAsync(CancellationToken.None);
+        var grouped = permissions
+            .GroupBy(p => Array.FindIndex(Groups, g => g.Areas.Contains(p.Name.Split('.')[0])) is var i and >= 0 ? Groups[i].Title : "Other")
+            .OrderBy(g => Array.FindIndex(Groups, x => x.Title == g.Key) is var i and >= 0 ? i : Groups.Length);
+        foreach (var group in grouped)
+        {
+            Header(group.Key);
+            foreach (var permission in group)
+            {
+                Add(permission);
+            }
+        }
+
+        void Add(PermissionState permission)
         {
             var toggle = Switch(permission.Granted, permission.Description);
-            Card(permission.Description, permission.Name, toggle);
+            Card(permission.Description, null, toggle);
             var reverting = false;
             toggle.Toggled += async (_, _) =>
             {
@@ -200,6 +225,13 @@ public sealed class ActivityPage() : SettingsPage(
         }
     }
 
+    /// <summary>A tool's name as words: "create_reminder" reads "Create reminder".</summary>
+    private static string Readable(string tool)
+    {
+        var words = tool.Replace('_', ' ').Replace('.', ' ').Trim();
+        return words.Length == 0 ? tool : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
     private static Grid Line(AuditEntry entry, DateTimeOffset local)
     {
         var (glyph, colour) = entry.Outcome switch
@@ -224,7 +256,7 @@ public sealed class ActivityPage() : SettingsPage(
             Margin = new Thickness(0, 3, 0, 0),
         });
         var text = new StackPanel { Spacing = 1 };
-        text.Children.Add(new TextBlock { Text = $"{entry.Tool}  ·  {entry.Outcome.ToLowerInvariant()}", TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = $"{Readable(entry.Tool)}  ·  {entry.Outcome.ToLowerInvariant()}", TextWrapping = TextWrapping.Wrap });
         var detail = Secondary(
             (string.IsNullOrWhiteSpace(entry.Detail) ? "" : entry.Detail + "\n") + $"{entry.Tier}, asked by {who}, {entry.DurationMs} ms{flags}",
             default);
@@ -248,7 +280,7 @@ public sealed class DiagnosticsPage() : SettingsPage("Diagnostics")
         var status = await core.GetStatusAsync(CancellationToken.None);
         Card(
             "Processes",
-            $"Core {status.Version} (process {status.ProcessId}, started {status.StartedAt.ToLocalTime():g})\nApp {ShellApp.Version} (process {Environment.ProcessId})",
+            $"Core {ShortVersion(status.Version)}, process {status.ProcessId}, started {status.StartedAt.ToLocalTime():g}\nApp {ShortVersion(ShellApp.Version)}, process {Environment.ProcessId}",
             glyph: "");
 
         Header("Checks");
@@ -293,7 +325,10 @@ public sealed class AboutPage() : SettingsPage("About")
     {
         var status = await core.GetStatusAsync(CancellationToken.None);
         var info = await core.GetSystemInfoAsync(CancellationToken.None);
-        Card("ALDREN", $"Version {ShellApp.Version} (Core {status.Version})\nA local-first personal assistant for Windows 11.", glyph: "");
+        var version = status.Version == ShellApp.Version
+            ? ShortVersion(ShellApp.Version)
+            : $"{ShortVersion(ShellApp.Version)} (background service {ShortVersion(status.Version)})";
+        Card("ALDREN", $"Version {version}\nA local-first personal assistant for Windows 11.", glyph: "");
         Card(
             "Runs on this PC",
             "The assistant's model, your voice, memory, reminders and files stay on this computer. Going online happens only when you ask for research, through the gateway on this PC, and every such request is listed in Activity history.",

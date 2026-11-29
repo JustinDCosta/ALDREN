@@ -15,11 +15,13 @@ namespace Aldren.App;
 internal static class WindowChrome
 {
     /// <param name="dragRegion">The part of the custom title bar you can drag the window by; buttons stay outside it.</param>
+    /// <remarks>The caption buttons are the tall (48 px) kind, so they line up with a 48 px title bar.</remarks>
     public static void Apply(Window window, FrameworkElement root, UIElement dragRegion)
     {
         window.ExtendsContentIntoTitleBar = true;
         window.SetTitleBar(dragRegion);
         var bar = window.AppWindow.TitleBar;
+        bar.PreferredHeightOption = TitleBarHeightOption.Tall;
         Colour();
         root.ActualThemeChanged += (_, _) => Colour();
 

@@ -39,7 +39,8 @@ public sealed partial class SettingsWindow : Window
     {
         InitializeComponent();
         WindowChrome.Apply(this, Root, TitleBar);
-        WindowChrome.CentreOn(this, WindowChrome.CurrentMonitor(), 1040, 720);
+        // Tall enough for every section in the pane on a 1080p screen; smaller screens get their work area.
+        WindowChrome.CentreOn(this, WindowChrome.CurrentMonitor(), 1040, 940);
         WindowKeys.CloseOnEscape(this, Navigation);
 
         foreach (var (tag, title, glyph) in Sections)

@@ -14,7 +14,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="TitleBar" Height="44" Padding="16,0,0,0" Background="Transparent" ColumnSpacing="10">
+        <Grid x:Name="TitleBar" Height="48" Padding="16,0,0,0" Background="Transparent" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />

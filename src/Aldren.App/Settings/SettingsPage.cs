@@ -209,6 +209,10 @@ public abstract class SettingsPage : UserControl
         };
     }
 
+    /// <summary>"1.0.0+e4571649547a…" (the version and the commit it was built from) as "1.0.0 (e457164)".</summary>
+    protected static string ShortVersion(string version) =>
+        version.Split('+') is [var number, var commit] && commit.Length >= 7 ? $"{number} ({commit[..7]})" : version;
+
     protected static T Named<T>(T element, string name) where T : UIElement
     {
         AutomationProperties.SetName(element, name);

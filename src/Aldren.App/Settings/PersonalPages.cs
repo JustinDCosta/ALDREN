@@ -89,10 +89,43 @@ public sealed class RemindersPage() : SettingsPage(
             Paragraph("No open tasks.");
         }
 
+        _openTasks = tasks.Count;
         foreach (var t in tasks)
         {
-            Line(t.Text, null, "Done", $"Mark task done: {t.Text}", "", () => core.CompleteTaskAsync(t.Id, CancellationToken.None));
+            TaskLine(core, t);
         }
+    }
+
+    private int _openTasks;
+
+    /// <summary>A task with a real tick box: ticking it completes the task, crosses it out and removes the row.</summary>
+    private void TaskLine(IAldrenCore core, TaskItem task)
+    {
+        var text = new TextBlock { Text = task.Text, TextWrapping = TextWrapping.Wrap };
+        var box = Named(new CheckBox { Content = text, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }, $"Mark task done: {task.Text}");
+        var card = AddCard(box);
+        box.Checked += async (_, _) =>
+        {
+            box.IsEnabled = false;
+            text.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
+            try
+            {
+                await core.CompleteTaskAsync(task.Id, CancellationToken.None);
+                await Task.Delay(400);
+                Body.Children.Remove(card);
+                if (--_openTasks == 0)
+                {
+                    Paragraph("No open tasks.");
+                }
+            }
+            catch (Exception ex)
+            {
+                text.TextDecorations = Windows.UI.Text.TextDecorations.None;
+                box.IsChecked = false;
+                box.IsEnabled = true;
+                Note("Couldn't complete the task: " + ex.Message, InfoBarSeverity.Error);
+            }
+        };
     }
 
     private void Line(string text, string? detail, string action, string name, string glyph, Func<Task> act)

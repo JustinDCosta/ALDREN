@@ -36,7 +36,8 @@ Direct packages of the Phase 1 solution (`src/` and its tests). Versions for `sr
 
 Outside NuGet (Phase 6): portable Node.js 24.22.2 LTS for win-x64 in `E:\AldrenData\gateway\node-v24.22.2-win-x64`, SHA-256 `ca1bff5d8ead13c9f2ea404a176db46bd430704d5b5113734049fa365e7799e2` (nodejs.org SHASUMS256.txt), running the pinned FreeLLMAPI 0.16.14 in `E:\AldrenData\gateway\freellmapi-0.16.14`.
 
-Outside the solution (Phase 9): the Velopack CLI `vpk` 1.2.161, a .NET tool in `E:AldrenData	oolsvpk` (nupkg SHA-256 `ac9be73846d9a7a76483f8684abd1503cd50703b992727429dcdc045589c5e08`), used only by `toolseleasepack.ps1`. The Chrome extension in `extensions/chrome` has no third-party code.
+Outside the solution (Phase 9): the Velopack CLI `vpk` 1.2.161, a .NET tool in `E:\AldrenData\tools\vpk` (nupkg SHA-256 `ac9be73846d9a7a76483f8684abd1503cd50703b992727429dcdc045589c5e08`), used only by `tools
+eleasepack.ps1`. The Chrome extension in `extensions/chrome` has no third-party code.
 
 Notable transitive packages: the Microsoft.Extensions 10.0.14 family, Serilog.Extensions.Logging 10.0.0, SQLitePCLRaw 2.1.13 (native SQLite), MessagePack, Nerdbank.MessagePack, Nerdbank.Streams, Newtonsoft.Json, Microsoft.VisualStudio.Threading and Microsoft.VisualStudio.Validation (via StreamJsonRpc), and CsWin32's Win32 metadata packages (build only).
 
