@@ -2,10 +2,13 @@
 .SYNOPSIS
     Publishes the development build of Core, the App, the browser host and the Companion extension into
     E:\AldrenData\dev\aldren. Refuses to run while an ALDREN process from that folder is running.
+    -SelfContained bundles the .NET runtime, as the release package does, so nothing needs installing first.
 #>
 param(
     [string] $Destination = 'E:\AldrenData\dev\aldren',
-    [ValidateSet('Debug', 'Release')] [string] $Configuration = 'Release'
+    [ValidateSet('Debug', 'Release')] [string] $Configuration = 'Release',
+    [switch] $SelfContained,
+    [string] $Version
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -17,11 +20,14 @@ if ($running) {
     exit 1
 }
 New-Item -ItemType Directory -Force $Destination | Out-Null
-dotnet publish "$root\src\Aldren.Core\Aldren.Core.csproj" -c $Configuration -r win-x64 --self-contained false -o $Destination -nologo
+$contained = if ($SelfContained) { 'true' } else { 'false' }
+# A release stamps its version into every assembly, so Settings > About shows it.
+$versionArgs = if ($Version) { @("-p:Version=$Version") } else { @() }
+dotnet publish "$root\src\Aldren.Core\Aldren.Core.csproj" -c $Configuration -r win-x64 --self-contained $contained -o $Destination -nologo @versionArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet publish "$root\src\Aldren.App\Aldren.App.csproj" -c $Configuration -r win-x64 -p:WindowsAppSDKSelfContained=true -o $Destination -nologo
+dotnet publish "$root\src\Aldren.App\Aldren.App.csproj" -c $Configuration -r win-x64 --self-contained $contained -p:WindowsAppSDKSelfContained=true -o $Destination -nologo @versionArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet publish "$root\src\Aldren.BrowserHost\Aldren.BrowserHost.csproj" -c $Configuration -r win-x64 --self-contained false -o $Destination -nologo
+dotnet publish "$root\src\Aldren.BrowserHost\Aldren.BrowserHost.csproj" -c $Configuration -r win-x64 --self-contained $contained -o $Destination -nologo @versionArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # The Companion extension, for "Load unpacked" in chrome://extensions.
 Remove-Item -Recurse -Force (Join-Path $Destination 'extension') -ErrorAction SilentlyContinue

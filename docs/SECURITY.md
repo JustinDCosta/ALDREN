@@ -68,6 +68,12 @@ Gateway rules:
 - After each response, ALDREN compares `X-Routed-Via` (and `X-Fallback-Trail`) with the chain's allowlist. A mismatch blocks that chain and alerts you.
 - A visible indicator shows whenever a request goes to the cloud.
 
+## Downloads and updates
+Two kinds of traffic leave the PC outside the Cloud Policy Layer. Neither carries anything about you ([ADR-0015](decisions/0015-release-and-first-run-setup.md)).
+
+- **Model downloads (first-run setup).** They only fetch URLs compiled into `ModelAssets`: llama.cpp from GitHub, Qwen from Hugging Face pinned to a commit, and the voice models from sherpa-onnx releases. Every request is a plain GET with no cookies, credentials or identifiers (User-Agent `ALDREN-Setup/1.0`). Each file is checked against its published size and SHA-256 before it's unpacked, and a mismatch is deleted. Downloads start only on a click on Download, and each file is listed in Activity history. Zip files unpack through .NET, which refuses entries outside the target. `.tar.bz2` files unpack through Windows' `tar.exe` with fixed arguments, which refuses `..` and absolute paths.
+- **Update check (installed copies).** Velopack reads the release list of `github.com/JustinDCosta/ALDREN`: two minutes after start, only when Settings > About says so, and every check is listed in Activity history. A downloaded update is installed only when you choose "Restart to install".
+
 ## Secrets
 Stored in Windows Credential Manager (DPAPI, per user):
 - provider and search API keys;
@@ -101,7 +107,7 @@ Logs are redacted, and secrets never enter prompts.
 ## Supply chain
 - Pin every package, tool and model (version + SHA-256) and record them in the docs.
 - Use models only in safe formats (GGUF, ONNX, safetensors); never pickle-based files.
-- Download only from official sources, and treat downloads as untrusted data until verified.
+- Download only from official sources, and treat downloads as untrusted data until verified. First-run setup does this for every model it fetches (see Downloads and updates).
 
 ## Antivirus considerations
 An app that captures the screen, injects input and closes processes looks like spyware to antivirus heuristics. ALDREN uses standard APIs (RegisterHotKey, UI Automation) instead of low-level keyboard hooks, and code signing is planned for Phase 9.

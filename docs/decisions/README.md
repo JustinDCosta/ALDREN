@@ -18,5 +18,6 @@ Each record explains one major decision: its context, the decision itself, the a
 | [0012](0012-gateway-go-chains-only.md) | Keep FreeLLMAPI after S8; curated chains only, ALDREN's providers only, short deadlines | Accepted (2026-11-01); overhead and failover measured before Phase 6 |
 | [0013](0013-perception-names-first.md) | Find controls by name first; vision chooses among a few candidates | Accepted (2026-11-01) |
 | [0014](0014-phase4-without-downloads.md) | Phase 4 without new downloads: own English date parser, keyword memory, tray notifications | Accepted (2026-11-08); open to review |
+| [0015](0015-release-and-first-run-setup.md) | Release package (Velopack, self-contained, ID AldrenApp), configurable model folder, first-run setup with verified downloads, GitHub updates | Accepted (2026-11-29) |
 
 Template for new records: **Status** (with date) · **Context** · **Decision** · **Alternatives considered** · **Consequences** · **Revisit if**.

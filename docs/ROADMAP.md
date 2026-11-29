@@ -79,5 +79,9 @@ Deliverables: full gaming and streaming modes (auto-detection, capture exclusion
 
 Exit: the 24-hour soak test is clean and the performance budgets are met.
 
+## Phase 10: Release package and first-run setup
+Deliverables: a per-user installer anyone with Windows 11 x64 can run without admin rights (.NET bundled); a configurable model folder; first-run setup (your name, tone, model folder, hardware tier, verified model downloads, voice, hotkeys, startup, optional extras); six skippable how-to cards; in-app updates from GitHub Releases. Plan: [plans/phase-10.md](plans/phase-10.md); decision: [ADR-0015](decisions/0015-release-and-first-run-setup.md).
+Exit: Setup.exe installs and runs on this laptop without touching your data; first-run setup completes on a fresh profile with a real download; existing installs skip setup.
+
 ## Parallel work
 After Phase 1, some pieces are independent (Google integration, the cloud gateway, the browser extension). The default is one main line of work for stability; separate sessions can take independent pieces when you choose.

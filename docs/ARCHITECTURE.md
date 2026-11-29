@@ -129,7 +129,7 @@ Decision record: [ADR-0003](decisions/0003-process-model.md).
 - **Supervision:** llama-server and the gateway run in a Job Object (kill on close) so they never outlive Core; crashes restart with exponential backoff. The App runs **outside** that job: a job that kills its processes when Core dies would take the App with it, and the App could never relaunch Core.
 - **Shutdown:** graceful on logoff and restart; reminders and focus leases are persisted.
 - **Not a Windows Service:** services run in session 0, without the interactive desktop and audio context ALDREN needs.
-- **Packaging:** development builds first; a per-user installer with updates (Velopack) and optional code signing in Phase 9.
+- **Packaging (Phase 10, [ADR-0015](decisions/0015-release-and-first-run-setup.md)):** a per-user Velopack installer, package ID `AldrenApp`, with .NET bundled so it needs no admin rights. First-run setup asks for your name, the model folder, downloads the models for the PC's tier (NVIDIA with 6 GB, or the CPU), and sets up voice, hotkeys and startup; six how-to cards follow. An installed copy updates from GitHub Releases. Code signing stays optional (it needs a certificate).
 - **Tray menu:** pause listening, gaming mode, focus, settings, quit, start with Windows on/off.
 
 ## 5. Orchestrator
@@ -243,7 +243,7 @@ Default allowed providers: Gemini (your key), Groq, Cerebras, Mistral, OpenRoute
 ### 8.3 Cloud Policy Layer (ALDREN)
 - **Role → chain mapping.** ALDREN sends only its curated `auto:aldren-*` chain ids, never a bare model name, which can resolve to a reseller selling a model by that name ([ADR-0012](decisions/0012-gateway-go-chains-only.md)). Never plain `auto`, `auto:<strategy>` or Fusion.
 - **Drift check:** at every start, each chain's contents and the gateway's enabled keys are compared (read-only) with ALDREN's allowlists; cloud use stays off until a mismatch is fixed.
-- **Privacy classes and egress gate:** see [SECURITY.md](SECURITY.md#cloud-egress).
+- **Privacy classes and egress gate:** see [SECURITY.md](SECURITY.md#cloud-egress). Setup's model downloads and the update check are named exceptions with fixed addresses: [SECURITY.md](SECURITY.md#downloads-and-updates).
 - **Consent:** per request for sensitive content, with a preview of exactly what leaves the PC; per-session options where you choose them.
 - **Deadlines** (first-token defaults, tuned in Phase 6): `aldren-fast` 2.5 s, `aldren-reason` 10 s, `aldren-vision` 15 s, `aldren-research` 20 s. On expiry, ALDREN cancels and falls back to local or tells you. The gateway runs with provider timeouts of about 15 s, so a hung provider fails over instead of holding a request for its 60 s default.
 - **Routing verification:** after each response, `X-Routed-Via` and `X-Fallback-Trail` are compared with the chain's allowlist; a mismatch blocks the chain and alerts you.
